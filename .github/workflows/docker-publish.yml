@@ -95,14 +95,24 @@ jobs:
           set -eu
           trap 'docker logs exp-smoke 2>&1 || true; docker rm -f exp-smoke > /dev/null 2>&1 || true' EXIT
           docker volume create exp-smoke
-          run() { docker run --rm -v exp-smoke:/data -e OPENAI_API_KEY=sk-smoke experiential:smoke "$@"; }
+          # Start before setup: the container must wait (not exit) until it is configured.
+          docker run -d --name exp-smoke -p 8000:8000 -v exp-smoke:/data -e OPENAI_API_KEY=sk-smoke experiential:smoke
+          sleep 10
+          [ "$(docker inspect -f '{{.State.Status}}' exp-smoke)" = running ]
+          docker logs exp-smoke 2>&1 | grep -q 'not set up yet'
+          run() { docker exec exp-smoke exp "$@"; }
           run config gateway init --non-interactive --json
           run config gateway provider add openai --provider openai --credential-env OPENAI_API_KEY --non-interactive --json
           run config gateway alias create smoke --deployment openai:gpt-5-mini --exact-model gpt-5-mini --non-interactive --json
           run config gateway identity create default --non-interactive --json
           run config gateway grant add default smoke --non-interactive --json
           key="$(run config gateway key issue default --key-id smoke --json | tail -n 1 | jq -r .data.raw_key)"
-          docker run -d --name exp-smoke -p 8000:8000 -v exp-smoke:/data -e OPENAI_API_KEY=sk-smoke experiential:smoke
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8000/health/ready && break
+            sleep 2
+          done
+          # Restart: an already configured volume must start the gateway directly.
+          docker restart exp-smoke
           for i in $(seq 1 30); do
             curl -fsS http://127.0.0.1:8000/health/ready && break
             sleep 2

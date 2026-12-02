@@ -83,25 +83,29 @@ cp .env.example .env   # OPENAI_API_KEY 등 프로바이더 키 입력
 `.env`의 값은 컨테이너 환경변수로 전달되며, 프로바이더 키는 `--credential-env`로 지정한 이름과 같아야 합니다.
 `EXP_IMAGE_TAG`(이미지 태그), `EXP_HOST_PORT`(호스트 포트), `EXP_RUN_ARGS`(`exp run` 추가 옵션)도 여기서 바꿉니다.
 
-### 2. 첫 설정 (둘 중 하나)
+### 2. 첫 설정
 
-**대화형 마법사**: 설정이 끝나면 게이트웨이가 바로 뜹니다. 키를 보관한 뒤 `Ctrl+C`로 종료하세요.
-
-```bash
-docker compose run --rm --service-ports experiential
-```
-
-**비대화형**: `docker compose run --rm experiential <exp 하위 명령>` 형태로 실행합니다.
+설정 전에 `docker compose up -d`로 띄워도 됩니다. 이때 컨테이너는 종료/재시작을 반복하지 않고
+**설정이 끝날 때까지 대기**하며(로그에 안내 출력, 5초마다 재확인), 설정이 완료되면 자동으로 게이트웨이를 시작합니다.
 
 ```bash
-alias exp='docker compose run --rm experiential'
+docker compose up -d
+alias exp='docker compose exec experiential exp'
 exp config gateway init --non-interactive --json
 exp config gateway provider add openai --provider openai --credential-env OPENAI_API_KEY --non-interactive --json
 exp config gateway alias create gpt --deployment openai:gpt-5-mini --exact-model gpt-5-mini \
   --supports-tools --supports-streaming-tool-arguments --non-interactive --json
 exp config gateway identity create default --non-interactive --json
-exp config gateway grant add default gpt --non-interactive --json
-exp config gateway key issue default --key-id main --json   # raw_key 를 보관
+exp config gateway grant add default gpt --non-interactive --json   # 여기까지 끝나면 게이트웨이가 시작됨
+exp config gateway key issue default --key-id main --json            # raw_key 를 보관
+```
+
+대화형 마법사를 쓰고 싶다면 컨테이너를 내린 상태에서 한 번 실행합니다(설정 후 게이트웨이가 뜨면 키를 보관하고 `Ctrl+C`).
+
+```bash
+docker compose down
+docker compose run --rm --service-ports experiential
+docker compose up -d
 ```
 
 ### 3. 실행과 운영
@@ -131,7 +135,8 @@ alias·grant·key 변경은 실행 중인 게이트웨이에 바로 반영됩니
 
 - upstream 게이트웨이는 `127.0.0.1`에만 바인딩하도록 고정되어 있어서, 컨테이너 안에서
   `127.0.0.1:${EXP_INTERNAL_PORT:-18000}`으로 띄우고 `socat`이 `0.0.0.0:${EXP_PORT:-8000}`으로 중계합니다.
-- `HEALTHCHECK`는 `/health/ready`를 확인합니다.
+- `HEALTHCHECK`는 `/health/ready`를 확인합니다. 설정 대기 중에는 `unhealthy`로 표시됩니다.
+- 터미널 없이 실행되고 설정이 안 된 경우 `exp run --check`가 통과할 때까지 대기합니다. 대기 없이 바로 종료시키려면 `EXP_WAIT_FOR_SETUP=0`.
 - `uid 1000`(`exp`) 사용자로 실행되며 홈이 `/data`입니다. 바인드 마운트를 쓰면 디렉터리 소유자를 1000으로 맞추세요.
 - upstream 기본값대로 익명 PostHog 텔레메트리가 켜져 있습니다. 끄려면 `exp config telemetry disable`.
 
