@@ -1,0 +1,97 @@
+name: sync-upstream
+
+# Polls experientiallabs/experiential for new vX.Y.Z releases. Each new release that is
+# already on PyPI is built by docker-publish.yml, which then creates the same release here.
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Force one upstream tag (e.g. v0.7.269); empty = detect new releases
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: experientiallabs/experiential
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.detect.outputs.matrix }}
+      count: ${{ steps.detect.outputs.count }}
+    steps:
+      - id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          semver='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          gh api "repos/${UPSTREAM}/releases?per_page=100" \
+            --jq '.[] | select(.draft | not) | select(.prerelease | not) | .tag_name' \
+            | grep -E "$semver" | sort -V > upstream.txt || true
+          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].tag_name' \
+            | grep -E "$semver" | sort -V > mine.txt || true
+          echo "upstream: $(tr '\n' ' ' < upstream.txt)"
+          echo "mirrored: $(tr '\n' ' ' < mine.txt)"
+          newest_upstream="$(tail -n 1 upstream.txt)"
+          newest_mine="$(tail -n 1 mine.txt)"
+
+          if [ -n "${FORCE_TAG}" ]; then
+            echo "${FORCE_TAG}" > candidates.txt
+          elif [ -z "$newest_mine" ]; then
+            # First run: start from the newest upstream release instead of backfilling history.
+            echo "$newest_upstream" > candidates.txt
+          else
+            : > candidates.txt
+            while read -r t; do
+              [ -z "$t" ] && continue
+              grep -qx "$t" mine.txt && continue
+              # only versions newer than the newest one already mirrored
+              [ "$(printf '%s\n%s\n' "$newest_mine" "$t" | sort -V | tail -n 1)" = "$t" ] || continue
+              echo "$t" >> candidates.txt
+            done < upstream.txt
+          fi
+
+          matrix='[]'
+          while read -r t; do
+            [ -z "$t" ] && continue
+            v="${t#v}"
+            if ! curl -fsS -o /dev/null "https://pypi.org/pypi/experiential/${v}/json"; then
+              echo "::notice::${t} is not on PyPI yet; will retry on the next run"
+              continue
+            fi
+            latest=false
+            [ "$t" = "$newest_upstream" ] && latest=true
+            matrix="$(jq -c --arg v "$v" --argjson l "$latest" '. + [{version: $v, latest: $l}]' <<< "$matrix")"
+          done < candidates.txt
+          echo "to build: $matrix"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "count=$(jq length <<< "$matrix")" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: detect
+    if: needs.detect.outputs.count != '0'
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include: ${{ fromJSON(needs.detect.outputs.matrix) }}
+    permissions:
+      contents: write
+      packages: write
+    uses: ./.github/workflows/docker-publish.yml
+    with:
+      version: ${{ matrix.version }}
+      latest: ${{ matrix.latest }}
+      create_release: true
