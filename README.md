@@ -68,20 +68,64 @@ curl http://localhost:8000/v1/chat/completions \
 
 `exp run` 옵션은 뒤에 붙이거나(`... ghcr.io/pixelzx0/experiential --ghost`) `EXP_RUN_ARGS` 환경변수로 넘깁니다.
 
-### docker compose
+## docker compose
 
-```yaml
-services:
-  experiential:
-    image: ghcr.io/pixelzx0/experiential:latest
-    restart: unless-stopped
-    ports: ["8000:8000"]
-    volumes: ["exp-data:/data"]
-    environment:
-      OPENAI_API_KEY: ${OPENAI_API_KEY}
-volumes:
-  exp-data:
+레포에 [`compose.yaml`](compose.yaml)과 [`.env.example`](.env.example)이 들어 있습니다.
+
+### 1. 준비
+
+```bash
+git clone https://github.com/PIXELZX0/experiential-docker.git
+cd experiential-docker
+cp .env.example .env   # OPENAI_API_KEY 등 프로바이더 키 입력
 ```
+
+`.env`의 값은 컨테이너 환경변수로 전달되며, 프로바이더 키는 `--credential-env`로 지정한 이름과 같아야 합니다.
+`EXP_IMAGE_TAG`(이미지 태그), `EXP_HOST_PORT`(호스트 포트), `EXP_RUN_ARGS`(`exp run` 추가 옵션)도 여기서 바꿉니다.
+
+### 2. 첫 설정 (둘 중 하나)
+
+**대화형 마법사**: 설정이 끝나면 게이트웨이가 바로 뜹니다. 키를 보관한 뒤 `Ctrl+C`로 종료하세요.
+
+```bash
+docker compose run --rm --service-ports experiential
+```
+
+**비대화형**: `docker compose run --rm experiential <exp 하위 명령>` 형태로 실행합니다.
+
+```bash
+alias exp='docker compose run --rm experiential'
+exp config gateway init --non-interactive --json
+exp config gateway provider add openai --provider openai --credential-env OPENAI_API_KEY --non-interactive --json
+exp config gateway alias create gpt --deployment openai:gpt-5-mini --exact-model gpt-5-mini \
+  --supports-tools --supports-streaming-tool-arguments --non-interactive --json
+exp config gateway identity create default --non-interactive --json
+exp config gateway grant add default gpt --non-interactive --json
+exp config gateway key issue default --key-id main --json   # raw_key 를 보관
+```
+
+### 3. 실행과 운영
+
+```bash
+docker compose up -d                 # 백그라운드 실행
+docker compose ps                    # 상태 (healthy 확인)
+docker compose logs -f experiential  # 로그
+curl http://localhost:8000/health/ready
+
+# 실행 중인 게이트웨이에 설정 명령 보내기 (예: 사용량 조회)
+docker compose exec experiential exp config gateway usage
+
+# 새 버전으로 업데이트
+docker compose pull && docker compose up -d
+
+docker compose down                  # 중지 (데이터는 exp-data 볼륨에 유지)
+docker compose down -v               # 중지 + 볼륨 삭제 (설정/키 모두 삭제됨)
+```
+
+alias·grant·key 변경은 실행 중인 게이트웨이에 바로 반영됩니다(`docker compose exec experiential exp config gateway ...`).
+`.env`의 프로바이더 키를 바꾸거나 추가했다면 `docker compose up -d`로 컨테이너를 다시 만들어야 적용됩니다.
+
+> `env_file`의 `required: false` 문법은 Docker Compose v2.24 이상이 필요합니다.
 
 ## 컨테이너 구조 메모
 

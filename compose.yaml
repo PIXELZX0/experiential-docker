@@ -1,0 +1,20 @@
+# Experiential gateway with docker compose.
+# 1) cp .env.example .env  and fill in provider API keys
+# 2) first-time setup (see README "docker compose")
+# 3) docker compose up -d
+services:
+  experiential:
+    image: ghcr.io/pixelzx0/experiential:${EXP_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "${EXP_HOST_PORT:-8000}:8000"
+    volumes:
+      - exp-data:/data
+    # Provider API keys (the names given to --credential-env) are read from .env at runtime.
+    env_file:
+      - path: .env
+        required: false
+    stop_grace_period: 15s
+
+volumes:
+  exp-data:
