@@ -1,0 +1,34 @@
+{% extends "_console.html" %}
+{% from "_macros.html" import bar_chart %}
+{% block title %}사용량 · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>사용량</h1><p>게이트웨이가 기록한 토큰 사용량과 크레딧 차감 내역입니다.</p></div></div>
+<div class="grid cols-4">
+  <div class="card stat"><div class="label">최근 30일 사용료</div><div class="value">{{ period_total | usd }}</div></div>
+  <div class="card stat"><div class="label">이번 달</div><div class="value">{{ month_spend | usd }}</div></div>
+  <div class="card stat"><div class="label">총 요청</div><div class="value">{{ (usage.requests if usage else 0) | number }}</div><div class="sub">평균 지연 {{ ((usage.average_latency_ms | round | int) ~ 'ms') if usage and usage.average_latency_ms else '—' }}</div></div>
+  <div class="card stat"><div class="label">누적 비용</div><div class="value">{{ (usage.cost_nano if usage else 0) | usd }}</div></div>
+</div>
+<div class="card" style="margin-top:16px">
+  <div class="card-head"><h2>최근 30일 일별 사용료</h2><span class="small faint">UTC 기준</span></div>
+  <div class="card-body">{{ bar_chart(chart) }}</div>
+</div>
+<div class="grid cols-2" style="margin-top:16px">
+  <div class="card">
+    <div class="card-head"><h2>토큰 (누적)</h2></div>
+    <table class="table"><tbody>
+      <tr><td>입력 토큰</td><td class="right num">{{ (usage.input_tokens if usage else 0) | number }}</td></tr>
+      <tr><td>캐시 입력 토큰</td><td class="right num">{{ (usage.cached_input_tokens if usage else 0) | number }}</td></tr>
+      <tr><td>출력 토큰</td><td class="right num">{{ (usage.output_tokens if usage else 0) | number }}</td></tr>
+      <tr><td>추론 토큰</td><td class="right num">{{ (usage.reasoning_tokens if usage else 0) | number }}</td></tr>
+    </tbody></table>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>일별 내역</h2></div>
+    {% if rows %}<div class="table-wrap" style="max-height:260px;overflow-y:auto"><table class="table">
+      <thead><tr><th>날짜</th><th class="right">사용료</th></tr></thead>
+      <tbody>{% for r in rows %}<tr><td>{{ r.day }}</td><td class="right num">{{ r.value | usd(4) }}</td></tr>{% endfor %}</tbody>
+    </table></div>{% else %}<div class="empty">최근 30일간 사용 내역이 없습니다.</div>{% endif %}
+  </div>
+</div>
+{% endblock %}

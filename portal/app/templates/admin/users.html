@@ -1,0 +1,38 @@
+{% extends "_console.html" %}
+{% block title %}사용자 · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>사용자</h1><p>잔액 조정, 정지, 권한 변경을 합니다. 정지된 사용자의 API 요청은 즉시 거부됩니다.</p></div></div>
+<div class="card"><div class="table-wrap"><table class="table">
+  <thead><tr><th>사용자</th><th>상태</th><th class="right">잔액</th><th class="right">누적 사용</th><th class="right">요청</th><th>가입</th><th>크레딧 조정</th><th></th></tr></thead>
+  <tbody>{% for u in users %}{% set use = usage.get(u.identity_id) %}
+  <tr id="u{{ u.id }}">
+    <td><a href="/admin/users/{{ u.id }}"><strong>{{ u.name }}</strong></a><div class="small muted">{{ u.email }}</div></td>
+    <td>{% if u.status == 'active' %}<span class="badge good"><span class="dot"></span>활성</span>{% else %}<span class="badge bad"><span class="dot"></span>정지</span>{% endif %}
+        {% if u.role == 'admin' %}<span class="badge accent">관리자</span>{% endif %}</td>
+    <td class="right num"><strong>{{ u.balance_nano | usd }}</strong></td>
+    <td class="right num">{{ u.spent_nano | usd }}</td>
+    <td class="right num">{{ (use.requests if use else 0) | number }}</td>
+    <td class="muted nowrap small">{{ u.created_at[:10] }}</td>
+    <td>
+      <form method="post" action="/admin/users/{{ u.id }}" style="display:flex;gap:6px">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="credit">
+        <input type="number" name="amount" step="0.01" placeholder="±USD" style="width:90px;height:30px">
+        <input type="text" name="note" placeholder="메모" style="width:110px;height:30px">
+        <button class="btn sm">반영</button>
+      </form>
+    </td>
+    <td class="right nowrap">
+      {% if u.id != user.id %}
+      <form method="post" action="/admin/users/{{ u.id }}" class="inline-form" data-confirm="{{ u.email }} 계정을 {{ '정지' if u.status == 'active' else '활성화' }}할까요?">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="{{ 'suspend' if u.status == 'active' else 'activate' }}">
+        <button class="btn sm {{ 'danger' if u.status == 'active' }}">{{ '정지' if u.status == 'active' else '활성화' }}</button>
+      </form>
+      <form method="post" action="/admin/users/{{ u.id }}" class="inline-form" data-confirm="권한을 변경할까요?">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="{{ 'make_user' if u.role == 'admin' else 'make_admin' }}">
+        <button class="btn sm">{{ '관리자 해제' if u.role == 'admin' else '관리자 지정' }}</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

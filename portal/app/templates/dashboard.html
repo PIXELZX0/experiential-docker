@@ -1,0 +1,52 @@
+{% extends "_console.html" %}
+{% from "_macros.html" import bar_chart, ledger_kind %}
+{% block title %}대시보드 · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>안녕하세요, {{ user.name }}님</h1><p>계정 현황과 최근 사용량입니다.</p></div>
+  <div class="row"><a class="btn" href="/keys">API 키 발급</a><a class="btn primary" href="/billing">크레딧 충전</a></div>
+</div>
+
+{% if balance <= 0 %}
+<div class="alert error">잔액이 없어 API 요청이 거부됩니다. <a href="/billing">크레딧을 충전</a>하세요.</div>
+{% endif %}
+
+<div class="grid cols-4">
+  <div class="card stat lead"><div class="label">잔액</div><div class="value">{{ balance | usd }}</div><div class="sub">선불 크레딧</div></div>
+  <div class="card stat"><div class="label">이번 달 사용료</div><div class="value">{{ month_spend | usd }}</div><div class="sub">UTC 기준</div></div>
+  <div class="card stat"><div class="label">총 요청</div><div class="value">{{ (usage.requests if usage else 0) | number }}</div><div class="sub">누적</div></div>
+  <div class="card stat"><div class="label">총 토큰</div><div class="value">{{ ((usage.input_tokens + usage.output_tokens) if usage else 0) | compact }}</div><div class="sub">입력 {{ (usage.input_tokens if usage else 0) | compact }} · 출력 {{ (usage.output_tokens if usage else 0) | compact }}</div></div>
+</div>
+
+<div class="grid cols-2" style="margin-top:16px;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)">
+  <div class="card">
+    <div class="card-head"><h2>최근 14일 사용료</h2><a class="small" href="/usage">자세히 →</a></div>
+    <div class="card-body">{{ bar_chart(chart) }}</div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>시작하기</h2></div>
+    <div class="card-body">
+      <ol class="steps" style="margin:0;padding:0">
+        <li>{% if balance > 0 %}<span class="badge good">완료</span> {% endif %}<a href="/billing">크레딧 충전</a></li>
+        <li>{% if key_count %}<span class="badge good">완료</span> {% endif %}<a href="/keys">API 키 발급</a></li>
+        <li><a href="/playground">플레이그라운드</a>에서 시험해 보기</li>
+      </ol>
+      <div class="small muted">Base URL</div>
+      <div class="secret" style="margin-top:6px"><code id="base">{{ api_base }}</code><button class="btn sm" data-copy="#base">복사</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <div class="card-head"><h2>최근 거래</h2><a class="small" href="/billing">전체 보기 →</a></div>
+  {% if ledger %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>일시</th><th>구분</th><th>내용</th><th class="right">금액</th></tr></thead>
+    <tbody>{% for e in ledger %}
+      <tr><td class="nowrap muted">{{ e.updated_at | time }}</td><td>{{ ledger_kind(e.kind) }}</td><td>{{ e.description }}</td>
+      <td class="right num {{ 'pos' if e.amount_nano > 0 else 'neg' }}">{{ '+' if e.amount_nano > 0 }}{{ e.amount_nano | usd(4) }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="empty">아직 거래 내역이 없습니다.</div>{% endif %}
+</div>
+{% endblock %}

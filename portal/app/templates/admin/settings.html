@@ -1,0 +1,35 @@
+{% extends "_console.html" %}
+{% block title %}플랫폼 설정 · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>플랫폼 설정</h1></div></div>
+<form method="post" action="/admin/settings">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="grid cols-2" style="align-items:start">
+  <div class="card"><div class="card-body">
+    <h2 style="margin-bottom:14px">일반</h2>
+    <div class="field"><label for="site_name">서비스 이름</label><input id="site_name" type="text" name="site_name" value="{{ settings.site_name }}"></div>
+    <div class="field"><label for="api_base_url">API Base URL (사용자에게 표시)</label><input id="api_base_url" type="text" name="api_base_url" value="{{ settings.api_base_url }}" placeholder="{{ api_base }}">
+      <div class="hint">비우면 <code>PORTAL_API_BASE_URL</code> 또는 현재 호스트의 8000 포트를 사용합니다.</div></div>
+    <div class="field"><label for="announcement">공지 배너</label><input id="announcement" type="text" name="announcement" value="{{ settings.announcement }}" placeholder="콘솔 상단에 표시할 문구"></div>
+    <div class="field"><label class="check"><input type="checkbox" name="allow_signup" {{ 'checked' if settings.allow_signup == '1' }}> 신규 가입 허용</label></div>
+    <div class="field"><label class="check"><input type="checkbox" name="auto_publish_models" {{ 'checked' if settings.auto_publish_models == '1' }}> CLI로 추가된 새 모델을 자동 공개</label></div>
+  </div></div>
+  <div class="card"><div class="card-body">
+    <h2 style="margin-bottom:14px">크레딧 · 결제</h2>
+    <div class="field"><label for="signup_credit_usd">가입 보너스 (USD)</label><input id="signup_credit_usd" type="number" step="0.01" min="0" name="signup_credit_usd" value="{{ settings.signup_credit_usd }}"></div>
+    <div class="row">
+      <div class="field"><label for="min_topup_usd">최소 충전 (USD)</label><input id="min_topup_usd" type="number" step="0.01" min="0" name="min_topup_usd" value="{{ settings.min_topup_usd }}"></div>
+      <div class="field"><label for="max_topup_usd">최대 충전 (USD)</label><input id="max_topup_usd" type="number" step="0.01" min="0" name="max_topup_usd" value="{{ settings.max_topup_usd }}"></div>
+    </div>
+    <dl class="kv small" style="margin-top:6px">
+      <dt>Stripe</dt><dd>{% if stripe_enabled %}<span class="badge good">연결됨</span>{% else %}<span class="badge">미설정</span> <span class="faint">STRIPE_SECRET_KEY</span>{% endif %}</dd>
+      {% if stripe_enabled %}<dt>Stripe 웹훅</dt><dd>{% if config.stripe_webhook_secret %}<span class="badge good">서명 검증</span>{% else %}<span class="badge warn">미설정</span>{% endif %} <code>/webhooks/stripe</code></dd>{% endif %}
+      <dt>Dodo Payments</dt><dd>{% if dodo_enabled %}<span class="badge good">연결됨</span> <span class="faint">{{ '테스트 모드' if config.dodo_environment == 'test_mode' else '라이브' }}</span>{% else %}<span class="badge">미설정</span> <span class="faint">DODO_PAYMENTS_API_KEY · DODO_PAYMENTS_PRODUCT_ID</span>{% endif %}</dd>
+      {% if dodo_enabled %}<dt>Dodo 웹훅</dt><dd>{% if config.dodo_webhook_secret %}<span class="badge good">서명 검증</span>{% else %}<span class="badge warn">미설정</span>{% endif %} <code>/webhooks/dodo</code></dd>{% endif %}
+      <dt>정산 주기</dt><dd>{{ config.sync_seconds | int }}초</dd>
+    </dl>
+  </div></div>
+</div>
+<div style="margin-top:16px"><button class="btn primary">설정 저장</button></div>
+</form>
+{% endblock %}

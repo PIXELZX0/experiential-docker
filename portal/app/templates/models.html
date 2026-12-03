@@ -1,0 +1,8 @@
+{% extends "_console.html" %}
+{% from "_macros.html" import model_table %}
+{% block title %}모델 · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>모델</h1><p>내 API 키로 호출할 수 있는 모델과 100만 토큰당 가격(USD)입니다.</p></div><a class="btn" href="/playground">플레이그라운드에서 사용</a></div>
+<div class="card">{{ model_table(models, descriptions) }}</div>
+<p class="small faint" style="margin-top:10px">요청 시 <code>model</code> 필드에 모델 이름을 그대로 넣으세요. 최대 출력은 요청 하나가 생성할 수 있는 토큰 상한입니다.</p>
+{% endblock %}

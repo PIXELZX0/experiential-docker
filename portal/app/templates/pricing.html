@@ -1,0 +1,16 @@
+{% extends "_public.html" %}
+{% from "_macros.html" import model_table %}
+{% block title %}요금 · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="wrap" style="padding:56px 24px">
+  <h1 style="font-size:34px;letter-spacing:-.03em">요금</h1>
+  <p class="muted" style="margin:10px 0 28px;font-size:16px">구독료 없이 사용한 토큰만큼만 결제합니다. 크레딧은 선불이며 잔액이 0이 되면 요청이 거부됩니다.</p>
+  <div class="card">{{ model_table(models, descriptions) }}</div>
+  <div class="grid cols-3" style="margin-top:24px">
+    <div class="card stat"><div class="label">최소 충전</div><div class="value">${{ settings.min_topup_usd }}</div></div>
+    <div class="card stat"><div class="label">가입 보너스</div><div class="value">${{ settings.signup_credit_usd }}</div></div>
+    <div class="card stat"><div class="label">과금 단위</div><div class="value" style="font-size:20px">토큰 단위 · 실시간 정산</div></div>
+  </div>
+  <p class="small faint" style="margin-top:16px">가격은 100만 토큰당 USD입니다. 요청마다 최대 출력 토큰 기준으로 비용이 예약되고, 완료되면 실제 사용량으로 정산됩니다.</p>
+</div>
+{% endblock %}

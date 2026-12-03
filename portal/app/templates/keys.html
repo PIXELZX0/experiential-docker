@@ -1,0 +1,46 @@
+{% extends "_console.html" %}
+{% block title %}API 키 · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>API 키</h1><p>키는 발급 직후 한 번만 표시됩니다. 안전한 곳에 보관하세요.</p></div></div>
+
+{% if new_key %}
+<div class="card" style="margin-bottom:16px;border-color:#c9e7d2">
+  <div class="card-body">
+    <h2>'{{ new_key_name }}' 키가 발급되었습니다</h2>
+    <p class="muted" style="margin:6px 0 12px">이 창을 벗어나면 다시 볼 수 없습니다.</p>
+    <div class="secret"><code id="newkey">{{ new_key }}</code><button class="btn sm accent" data-copy="#newkey">복사</button></div>
+  </div>
+</div>
+{% endif %}
+
+<div class="card" style="margin-bottom:16px">
+  <div class="card-body">
+    <form method="post" action="/keys" class="row">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="field" style="margin:0"><label for="name">키 이름</label><input id="name" type="text" name="name" placeholder="예: 프로덕션 서버" maxlength="60"></div>
+      <button class="btn primary" {{ 'disabled' if user.status != 'active' }}>새 키 발급</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  {% if keys %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>이름</th><th>키</th><th>생성</th><th>마지막 사용</th><th>상태</th><th></th></tr></thead>
+    <tbody>{% for k in keys %}
+      <tr>
+        <td><strong>{{ k.name }}</strong></td>
+        <td class="mono muted">exp_vk_{{ k.prefix }}_…</td>
+        <td class="muted nowrap">{{ k.created_at | time }}</td>
+        <td class="muted nowrap">{{ k.last_used_at | time }}</td>
+        <td>{% if k.revoked %}<span class="badge">폐기됨</span>{% else %}<span class="badge good"><span class="dot"></span>활성</span>{% endif %}</td>
+        <td class="right">{% if not k.revoked %}
+          <form method="post" action="/keys/{{ k.key_id }}/revoke" class="inline-form" data-confirm="'{{ k.name }}' 키를 폐기할까요? 이 키를 쓰는 서비스가 즉시 중단됩니다.">
+            <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm danger">폐기</button>
+          </form>{% endif %}</td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="empty">아직 발급한 키가 없습니다.</div>{% endif %}
+</div>
+{% endblock %}

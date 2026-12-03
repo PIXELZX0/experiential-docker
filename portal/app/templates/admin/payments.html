@@ -1,0 +1,11 @@
+{% extends "_console.html" %}
+{% from "_macros.html" import payment_status, provider_label %}
+{% block title %}결제 내역 · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>결제 내역</h1><p>{% if payment_providers %}온라인 결제 기록입니다 ({% for name, label in payment_providers %}{{ label }}{{ ', ' if not loop.last }}{% endfor %}).{% else %}온라인 결제가 설정되지 않았습니다. <code>STRIPE_SECRET_KEY</code> 또는 <code>DODO_PAYMENTS_API_KEY</code>를 설정하면 켜집니다.{% endif %}</p></div></div>
+<div class="card">{% if payments %}<div class="table-wrap"><table class="table">
+  <thead><tr><th>일시</th><th>사용자</th><th>결제 수단</th><th>상태</th><th>참조</th><th class="right">결제 금액</th><th class="right">크레딧</th></tr></thead>
+  <tbody>{% for p in payments %}<tr><td class="muted nowrap">{{ p.created_at | time }}</td><td><a href="/admin/users/{{ p.user_id }}">{{ p.email }}</a></td><td>{{ provider_label(p.provider) }}</td><td>{{ payment_status(p.status) }}</td>
+    <td class="mono small muted">{{ p.session_id[:22] }}…</td><td class="right num">{{ '%.2f'|format(p.amount_minor/100) }} {{ p.currency|upper }}</td><td class="right num">{{ p.credits_nano | usd }}</td></tr>{% endfor %}</tbody>
+</table></div>{% else %}<div class="empty">결제 내역이 없습니다.</div>{% endif %}</div>
+{% endblock %}

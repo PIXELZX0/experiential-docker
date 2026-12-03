@@ -1,0 +1,26 @@
+{% extends "_console.html" %}
+{% from "_macros.html" import ledger_kind, payment_status %}
+{% block title %}{{ target.email }} · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ target.name }}</h1><p>{{ target.email }} · 아이덴티티 <code>{{ target.identity_id or '—' }}</code></p></div><a class="btn" href="/admin/users">← 사용자 목록</a></div>
+<div class="grid cols-4">
+  <div class="card stat"><div class="label">잔액</div><div class="value">{{ balance | usd }}</div></div>
+  <div class="card stat"><div class="label">누적 비용</div><div class="value">{{ (usage.cost_nano if usage else 0) | usd }}</div></div>
+  <div class="card stat"><div class="label">요청</div><div class="value">{{ (usage.requests if usage else 0) | number }}</div></div>
+  <div class="card stat"><div class="label">토큰 (입력/출력)</div><div class="value" style="font-size:20px">{{ (usage.input_tokens if usage else 0) | compact }} / {{ (usage.output_tokens if usage else 0) | compact }}</div></div>
+</div>
+<div class="grid cols-2" style="margin-top:16px">
+  <div class="card"><div class="card-head"><h2>API 키</h2></div>
+    {% if keys %}<table class="table"><tbody>{% for k in keys %}<tr><td>{{ k.name }}</td><td class="mono muted">{{ k.prefix }}</td><td>{% if k.revoked_at %}<span class="badge">폐기</span>{% else %}<span class="badge good">활성</span>{% endif %}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<div class="empty">키 없음</div>{% endif %}</div>
+  <div class="card"><div class="card-head"><h2>결제</h2></div>
+    {% if payments %}<table class="table"><tbody>{% for p in payments %}<tr><td class="muted small">{{ p.created_at | time }}</td><td>{{ payment_status(p.status) }}</td><td class="right num">{{ '%.2f'|format(p.amount_minor/100) }} {{ p.currency|upper }}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<div class="empty">결제 없음</div>{% endif %}</div>
+</div>
+<div class="card" style="margin-top:16px"><div class="card-head"><h2>크레딧 거래</h2></div>
+  {% if ledger %}<div class="table-wrap"><table class="table">
+    <thead><tr><th>일시</th><th>구분</th><th>내용</th><th class="right">금액</th></tr></thead>
+    <tbody>{% for e in ledger %}<tr><td class="nowrap muted">{{ e.updated_at | time }}</td><td>{{ ledger_kind(e.kind) }}</td><td>{{ e.description }}</td><td class="right num">{{ '+' if e.amount_nano > 0 }}{{ e.amount_nano | usd(4) }}</td></tr>{% endfor %}</tbody>
+  </table></div>{% else %}<div class="empty">거래 없음</div>{% endif %}
+</div>
+{% endblock %}

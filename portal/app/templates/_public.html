@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_macros.html" import flashes %}
+{% block body %}
+<header class="site-head">
+  <div class="inner">
+    <a class="brand" href="/"><span class="brand-mark">&gt;_</span>{{ site_name }}</a>
+    <nav>
+      <a href="/pricing">요금</a>
+      <a href="/docs">문서</a>
+    </nav>
+    <div class="actions">
+      {% if user %}
+        <a class="btn primary" href="/dashboard">콘솔로 이동</a>
+      {% else %}
+        <a class="btn" href="/login">로그인</a>
+        {% if settings.allow_signup == '1' %}<a class="btn primary" href="/signup">무료로 시작</a>{% endif %}
+      {% endif %}
+    </div>
+  </div>
+</header>
+{% if messages %}<div class="wrap" style="padding-top:16px">{{ flashes(messages) }}</div>{% endif %}
+{% block content %}{% endblock %}
+<footer class="site-foot">
+  <div class="wrap">© {{ site_name }} · OpenAI 호환 API · <a href="/pricing">요금</a> · <a href="/docs">문서</a></div>
+</footer>
+{% endblock %}

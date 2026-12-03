@@ -1,0 +1,17 @@
+{% extends "_public.html" %}
+{% block title %}가입 · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="auth"><div class="card"><div class="card-body">
+  <h1>계정 만들기</h1>
+  <p class="muted">{% if settings.signup_credit_usd not in ('', '0', '0.0') %}가입하면 ${{ settings.signup_credit_usd }} 크레딧을 드립니다.{% else %}가입 후 크레딧을 충전해 바로 사용하세요.{% endif %}</p>
+  {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+  <form method="post" action="/signup">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label for="name">이름</label><input id="name" type="text" name="name" value="{{ name or '' }}" autocomplete="name"></div>
+    <div class="field"><label for="email">이메일</label><input id="email" type="email" name="email" value="{{ email or '' }}" required autocomplete="email"></div>
+    <div class="field"><label for="password">비밀번호</label><input id="password" type="password" name="password" minlength="8" required autocomplete="new-password"><div class="hint">8자 이상</div></div>
+    <button class="btn primary block lg">가입하기</button>
+  </form>
+  <p class="small muted" style="margin:16px 0 0;text-align:center">이미 계정이 있나요? <a href="/login">로그인</a></p>
+</div></div></div>
+{% endblock %}

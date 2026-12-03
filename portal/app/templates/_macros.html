@@ -1,0 +1,94 @@
+{% macro flashes(messages) %}
+  {% for m in messages %}<div class="alert {{ m.kind }}">{{ m.message }}</div>{% endfor %}
+{% endmacro %}
+
+{% macro icon(name) -%}
+<svg viewBox="0 0 24 24" aria-hidden="true">
+{%- if name == 'home' %}<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>
+{%- elif name == 'key' %}<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>
+{%- elif name == 'cube' %}<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>
+{%- elif name == 'chat' %}<path d="M4 5h16v11H9l-5 4z"/>
+{%- elif name == 'chart' %}<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>
+{%- elif name == 'card' %}<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>
+{%- elif name == 'user' %}<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>
+{%- elif name == 'users' %}<circle cx="9" cy="8" r="3.5"/><path d="M2 20c1.2-3.5 3.8-5.5 7-5.5s5.8 2 7 5.5M16 4.5a3.5 3.5 0 0 1 0 7M19 14.5c1.5.8 2.5 2.6 3 5.5"/>
+{%- elif name == 'gauge' %}<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/>
+{%- elif name == 'gear' %}<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>
+{%- elif name == 'receipt' %}<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>
+{%- elif name == 'book' %}<path d="M4 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4zM20 4h-5a3 3 0 0 0-3 3"/>
+{%- elif name == 'bolt' %}<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>
+{%- elif name == 'shield' %}<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>
+{%- elif name == 'route' %}<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H15a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h6.5"/>
+{%- endif %}
+</svg>
+{%- endmacro %}
+
+{% macro bar_chart(series, label='일별 사용료') %}
+{% set peak = series | map(attribute='value') | max %}
+<div class="chart" role="img" aria-label="{{ label }} 막대 차트">
+  {% if peak %}<span class="chart-ymax">{{ peak | usd }}</span>{% endif %}
+  <div class="chart-plot">
+    {% for p in series %}
+    <div class="chart-col" tabindex="0" aria-label="{{ p.day }} {{ p.value | usd }}">
+      <div class="chart-bar {{ 'zero' if not p.value }}" style="height: {{ p.pct }}%"></div>
+      <div class="chart-tip">{{ p.day }}<b>{{ p.value | usd(4) }}</b></div>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="chart-axis">
+    {% set step = 1 if series|length <= 14 else 5 %}
+    {% for p in series %}<span>{{ p.label if (loop.index0 % step == 0 or loop.last) else '' }}</span>{% endfor %}
+  </div>
+</div>
+{% endmacro %}
+
+{% macro ledger_kind(kind) -%}
+{%- if kind == 'topup' %}<span class="badge good">충전</span>
+{%- elif kind == 'usage' %}<span class="badge">사용</span>
+{%- elif kind == 'bonus' %}<span class="badge accent">보너스</span>
+{%- elif kind == 'adjustment' %}<span class="badge warn">조정</span>
+{%- else %}<span class="badge">{{ kind }}</span>{% endif -%}
+{%- endmacro %}
+
+{% macro payment_status(status) -%}
+{%- if status == 'paid' %}<span class="badge good"><span class="dot"></span>결제 완료</span>
+{%- elif status == 'pending' %}<span class="badge warn"><span class="dot"></span>대기</span>
+{%- else %}<span class="badge bad"><span class="dot"></span>{{ '만료' if status == 'expired' else '실패' }}</span>{% endif -%}
+{%- endmacro %}
+
+{% macro provider_label(name) -%}
+{{ {'stripe': 'Stripe', 'dodo': 'Dodo Payments'}.get(name, name) }}
+{%- endmacro %}
+
+{% macro model_table(models, descriptions, show_limits=true) %}
+{% if models %}
+<div class="table-wrap">
+<table class="table">
+  <thead><tr>
+    <th>모델</th><th>설명</th>
+    <th class="right">입력 / 1M 토큰</th><th class="right">캐시 입력 / 1M</th><th class="right">출력 / 1M 토큰</th>
+    {% if show_limits %}<th class="right">최대 출력</th>{% endif %}<th>기능</th>
+  </tr></thead>
+  <tbody>
+  {% for m in models %}
+    <tr>
+      <td><span class="model-name">{{ m.alias_name }}</span></td>
+      <td class="muted">{{ descriptions.get(m.alias_id) or '' }}</td>
+      <td class="right price">{{ m.input_price | per_million }}</td>
+      <td class="right price muted">{{ m.cached_input_price | per_million }}</td>
+      <td class="right price">{{ m.output_price | per_million }}</td>
+      {% if show_limits %}<td class="right num muted">{{ m.max_output_tokens | number }}</td>{% endif %}
+      <td><span class="cap">
+        {% if m.capabilities.streaming %}<span class="badge">스트리밍</span>{% endif %}
+        {% if m.capabilities.tools %}<span class="badge">도구 호출</span>{% endif %}
+        {% if m.capabilities.vision %}<span class="badge">이미지 입력</span>{% endif %}
+      </span></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="empty">아직 공개된 모델이 없습니다.</div>
+{% endif %}
+{% endmacro %}

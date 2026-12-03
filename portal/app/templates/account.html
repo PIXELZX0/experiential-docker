@@ -1,0 +1,25 @@
+{% extends "_console.html" %}
+{% block title %}계정 · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>계정</h1><p>{{ user.email }}</p></div></div>
+<div class="grid cols-2">
+  <div class="card"><div class="card-body">
+    <h2 style="margin-bottom:14px">프로필</h2>
+    <form method="post" action="/account">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="profile">
+      <div class="field"><label for="name">이름</label><input id="name" type="text" name="name" value="{{ user.name }}" maxlength="80"></div>
+      <div class="field"><label>이메일</label><input type="email" value="{{ user.email }}" disabled></div>
+      <button class="btn primary">저장</button>
+    </form>
+  </div></div>
+  <div class="card"><div class="card-body">
+    <h2 style="margin-bottom:14px">비밀번호 변경</h2>
+    <form method="post" action="/account">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="password">
+      <div class="field"><label for="current">현재 비밀번호</label><input id="current" type="password" name="current" required autocomplete="current-password"></div>
+      <div class="field"><label for="new">새 비밀번호</label><input id="new" type="password" name="new" minlength="8" required autocomplete="new-password"></div>
+      <button class="btn primary">변경</button>
+    </form>
+  </div></div>
+</div>
+{% endblock %}

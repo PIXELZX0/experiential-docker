@@ -1,0 +1,68 @@
+{% extends "_public.html" %}
+{% block title %}빠른 시작 · {{ site_name }}{% endblock %}
+{% set model = models[0].alias_name if models else 'MODEL' %}
+{% block content %}
+<div class="wrap" style="padding:56px 24px;max-width:860px">
+  <h1 style="font-size:34px;letter-spacing:-.03em">빠른 시작</h1>
+  <p class="muted" style="margin:10px 0 32px;font-size:16px">OpenAI 호환 API입니다. 기존 SDK와 도구에서 <code>base_url</code>과 API 키만 바꿔 사용하세요.</p>
+
+  <div class="stack">
+    <div class="card"><div class="card-body">
+      <h2>1. 엔드포인트와 키</h2>
+      <dl class="kv" style="margin:14px 0 0">
+        <dt>Base URL</dt><dd><code id="base">{{ api_base }}</code> <button class="btn sm" data-copy="#base">복사</button></dd>
+        <dt>인증</dt><dd><code>Authorization: Bearer exp_vk_...</code> — <a href="/keys">API 키 발급</a></dd>
+        <dt>모델</dt><dd>{% for m in models %}<code>{{ m.alias_name }}</code>{{ ', ' if not loop.last }}{% else %}<span class="faint">공개된 모델 없음</span>{% endfor %} — <a href="/pricing">요금</a></dd>
+      </dl>
+    </div></div>
+
+    <div class="card"><div class="card-body">
+      <h2 style="margin-bottom:12px">2. curl</h2>
+<pre class="code">curl {{ api_base }}/chat/completions \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "{{ model }}",
+    "messages": [{"role": "user", "content": "안녕하세요"}]
+  }'</pre>
+    </div></div>
+
+    <div class="card"><div class="card-body">
+      <h2 style="margin-bottom:12px">3. Python (openai)</h2>
+<pre class="code">from openai import OpenAI
+
+client = OpenAI(base_url="{{ api_base }}", api_key="exp_vk_...")
+
+stream = client.chat.completions.create(
+    model="{{ model }}",
+    messages=[{"role": "user", "content": "짧은 시를 써줘"}],
+    stream=True,
+)
+for chunk in stream:
+    print(chunk.choices[0].delta.content or "", end="")</pre>
+    </div></div>
+
+    <div class="card"><div class="card-body">
+      <h2 style="margin-bottom:12px">4. Node.js (openai)</h2>
+<pre class="code">import OpenAI from "openai";
+
+const client = new OpenAI({ baseURL: "{{ api_base }}", apiKey: process.env.API_KEY });
+const res = await client.chat.completions.create({
+  model: "{{ model }}",
+  messages: [{ role: "user", content: "Hello!" }],
+});
+console.log(res.choices[0].message.content);</pre>
+    </div></div>
+
+    <div class="card"><div class="card-body">
+      <h2>과금과 오류</h2>
+      <ul class="muted" style="margin:12px 0 0;padding-left:18px">
+        <li>요청마다 <code>max_tokens</code>(없으면 모델 최대 출력) 기준으로 비용이 예약되고, 완료 후 실제 토큰으로 정산됩니다.</li>
+        <li>잔액이 예약 금액보다 적으면 <code>429 insufficient_quota</code> 가 반환됩니다. <a href="/billing">크레딧을 충전</a>하거나 <code>max_tokens</code>를 줄이세요.</li>
+        <li><code>401</code>은 키가 없거나 폐기됨, <code>404 model_not_found</code>는 권한 없는 모델을 의미합니다.</li>
+        <li><code>GET {{ api_base }}/models</code> 로 내 키에서 쓸 수 있는 모델 목록을 조회합니다.</li>
+      </ul>
+    </div></div>
+  </div>
+</div>
+{% endblock %}
