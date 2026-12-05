@@ -1,0 +1,17 @@
+{% extends "_public.html" %}
+{% block title %}로그인 · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="auth"><div class="card"><div class="card-body">
+  <h1>로그인</h1>
+  <p class="muted">{{ site_name }} 콘솔에 로그인합니다.</p>
+  {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+  <form method="post" action="/login">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="field"><label for="email">이메일</label><input id="email" type="email" name="email" value="{{ email or '' }}" required autofocus autocomplete="email"></div>
+    <div class="field"><label for="password">비밀번호</label><input id="password" type="password" name="password" required autocomplete="current-password"></div>
+    <button class="btn primary block lg">로그인</button>
+  </form>
+  {% if settings.allow_signup == '1' %}<p class="small muted" style="margin:16px 0 0;text-align:center">계정이 없나요? <a href="/signup">가입하기</a></p>{% endif %}
+</div></div></div>
+{% endblock %}

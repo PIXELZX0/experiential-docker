@@ -1,0 +1,101 @@
+{% extends "_console.html" %}
+{% block title %}플레이그라운드 · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>플레이그라운드</h1><p>모델을 바로 시험해 보세요. 사용량은 내 크레딧에서 차감됩니다.</p></div>
+<button class="btn" id="reset" type="button">대화 지우기</button></div>
+{% if not models %}
+<div class="card"><div class="empty">사용할 수 있는 모델이 없습니다.</div></div>
+{% else %}
+<div class="pg">
+  <div class="card pg-chat">
+    <div class="pg-log" id="log"><div class="faint" id="placeholder">메시지를 입력해 대화를 시작하세요.</div></div>
+    <form class="pg-input" id="form">
+      <textarea id="input" rows="1" placeholder="메시지 입력 (Enter 전송, Shift+Enter 줄바꿈)"></textarea>
+      <button class="btn primary" id="send">전송</button>
+    </form>
+  </div>
+  <div class="card"><div class="card-body">
+    <div class="field"><label for="model">모델</label>
+      <select id="model">{% for m in models %}<option value="{{ m.alias_id }}" data-max="{{ m.max_output_tokens or 4096 }}">{{ m.alias_name }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="system">시스템 프롬프트</label><textarea id="system" rows="4" placeholder="You are a helpful assistant."></textarea></div>
+    <div class="field"><label for="temperature">Temperature <span class="faint" id="tval">기본값</span></label>
+      <input id="temperature" type="range" min="0" max="2" step="0.1" value="1" style="width:100%"></div>
+    <div class="field"><label for="max_tokens">최대 출력 토큰</label><input id="max_tokens" type="number" min="1" value="1024"><div class="hint">비용 예약 기준이 됩니다.</div></div>
+    <div class="divider"></div>
+    <div class="small muted">이번 대화</div>
+    <div class="num" id="stats" style="margin-top:4px">0 토큰</div>
+  </div></div>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const form = document.getElementById("form");
+  if (!form) return;
+  const log = document.getElementById("log"), input = document.getElementById("input"), send = document.getElementById("send");
+  const temp = document.getElementById("temperature"), tval = document.getElementById("tval");
+  const maxTokens = document.getElementById("max_tokens"), modelSel = document.getElementById("model");
+  let history = [], tempTouched = false, totals = { in: 0, out: 0 };
+  temp.addEventListener("input", () => { tempTouched = true; tval.textContent = temp.value; });
+  const clampMax = () => { const m = +modelSel.selectedOptions[0].dataset.max; if (+maxTokens.value > m) maxTokens.value = m; maxTokens.max = m; };
+  modelSel.addEventListener("change", clampMax); clampMax();
+
+  const add = (role, text) => {
+    document.getElementById("placeholder")?.remove();
+    const el = document.createElement("div"); el.className = "msg " + role; el.textContent = text;
+    log.appendChild(el); log.scrollTop = log.scrollHeight; return el;
+  };
+  document.getElementById("reset").onclick = () => { history = []; log.innerHTML = ""; totals = {in:0,out:0}; document.getElementById("stats").textContent = "0 토큰"; };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = input.value.trim(); if (!text || send.disabled) return;
+    input.value = ""; send.disabled = true;
+    history.push({ role: "user", content: text }); add("user", text);
+    const out = add("assistant", "…");
+    const sys = document.getElementById("system").value.trim();
+    const messages = sys ? [{ role: "system", content: sys }, ...history] : history;
+    let reply = "", usage = null, started = performance.now();
+    try {
+      const res = await fetch("/api/playground/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": "{{ csrf }}" },
+        body: JSON.stringify({ model: modelSel.value, messages, max_tokens: +maxTokens.value, temperature: tempTouched ? +temp.value : null }),
+      });
+      if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || res.statusText); }
+      const reader = res.body.getReader(), dec = new TextDecoder(); let buf = "";
+      while (true) {
+        const { value, done } = await reader.read(); if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let idx;
+        while ((idx = buf.indexOf("\n\n")) >= 0) {
+          const block = buf.slice(0, idx); buf = buf.slice(idx + 2);
+          for (const line of block.split("\n")) {
+            if (!line.startsWith("data:")) continue;
+            const data = line.slice(5).trim(); if (data === "[DONE]") continue;
+            let obj; try { obj = JSON.parse(data); } catch { continue; }
+            if (obj.error) throw new Error(obj.error.message || "오류");
+            const delta = obj.choices?.[0]?.delta?.content; if (delta) { reply += delta; out.textContent = reply; log.scrollTop = log.scrollHeight; }
+            if (obj.usage) usage = obj.usage;
+          }
+        }
+      }
+      if (!reply) out.textContent = "(빈 응답)";
+      history.push({ role: "assistant", content: reply });
+      const meta = document.createElement("div"); meta.className = "msg-meta";
+      const secs = ((performance.now() - started) / 1000).toFixed(1);
+      meta.textContent = usage ? `입력 ${usage.prompt_tokens} · 출력 ${usage.completion_tokens} 토큰 · ${secs}s` : `${secs}s`;
+      log.appendChild(meta);
+      if (usage) { totals.in += usage.prompt_tokens || 0; totals.out += usage.completion_tokens || 0;
+        document.getElementById("stats").textContent = `입력 ${totals.in.toLocaleString()} · 출력 ${totals.out.toLocaleString()} 토큰`; }
+      fetch("/api/me/balance").then(r => r.json()).then(d => document.getElementById("sidebar-balance").textContent = d.balance).catch(() => {});
+    } catch (err) {
+      out.className = "msg error"; out.textContent = err.message;
+      history.pop();
+    } finally { send.disabled = false; input.focus(); }
+  });
+})();
+</script>
+{% endblock %}

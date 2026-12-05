@@ -1,7 +1,9 @@
-# Experiential gateway with docker compose.
-# 1) cp .env.example .env  and fill in provider API keys
-# 2) first-time setup (see README "docker compose")
-# 3) docker compose up -d
+# Experiential gateway + web portal with docker compose.
+# 1) cp .env.example .env  and fill in provider API keys (and portal settings)
+# 2) docker compose up -d --build
+# 3) open http://localhost:3000, sign up (the first account becomes admin),
+#    then connect a provider and register a model under Admin → 모델 · 프로바이더.
+#    (CLI-only setup without the portal: see README "docker compose")
 services:
   experiential:
     image: ghcr.io/pixelzx0/experiential:${EXP_IMAGE_TAG:-latest}
@@ -15,6 +17,34 @@ services:
       - path: .env
         required: false
     stop_grace_period: 15s
+
+  portal:
+    build:
+      context: ./portal
+      args:
+        BASE_IMAGE: ghcr.io/pixelzx0/experiential:${EXP_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "${PORTAL_HOST_PORT:-3000}:3000"
+    volumes:
+      - exp-data:/data
+    # Only portal settings are passed through; provider API keys stay in the gateway container.
+    environment:
+      GATEWAY_URL: http://experiential:8000
+      PORTAL_PUBLIC_URL: ${PORTAL_PUBLIC_URL:-}
+      PORTAL_API_BASE_URL: ${PORTAL_API_BASE_URL:-}
+      PORTAL_SECRET_KEY: ${PORTAL_SECRET_KEY:-}
+      PORTAL_COOKIE_SECURE: ${PORTAL_COOKIE_SECURE:-0}
+      PORTAL_ADMIN_EMAIL: ${PORTAL_ADMIN_EMAIL:-}
+      PORTAL_ADMIN_PASSWORD: ${PORTAL_ADMIN_PASSWORD:-}
+      PORTAL_SYNC_SECONDS: ${PORTAL_SYNC_SECONDS:-15}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      DODO_PAYMENTS_API_KEY: ${DODO_PAYMENTS_API_KEY:-}
+      DODO_PAYMENTS_WEBHOOK_KEY: ${DODO_PAYMENTS_WEBHOOK_KEY:-}
+      DODO_PAYMENTS_PRODUCT_ID: ${DODO_PAYMENTS_PRODUCT_ID:-}
+      DODO_PAYMENTS_ENVIRONMENT: ${DODO_PAYMENTS_ENVIRONMENT:-live_mode}
+    stop_grace_period: 10s
 
 volumes:
   exp-data:

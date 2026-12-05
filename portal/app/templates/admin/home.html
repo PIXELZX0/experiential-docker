@@ -1,0 +1,44 @@
+{% extends "_console.html" %}
+{% from "_macros.html" import bar_chart, payment_status %}
+{% block title %}관리자 · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>관리자 개요</h1><p>플랫폼 매출, 사용량, 게이트웨이 상태입니다.</p></div></div>
+
+{% if sync_error %}<div class="alert error">정산 동기화 오류: {{ sync_error }}</div>{% endif %}
+{% if not status.get('active_aliases') %}
+<div class="alert info">아직 판매 중인 모델이 없습니다. <a href="/admin/models">모델 · 프로바이더</a>에서 프로바이더를 연결하고 모델을 등록하세요.</div>
+{% endif %}
+
+<div class="grid cols-4">
+  <div class="card stat"><div class="label">누적 충전 매출</div><div class="value">{{ totals.topups | usd }}</div><div class="sub">카드 결제 기준</div></div>
+  <div class="card stat"><div class="label">누적 사용료</div><div class="value">{{ totals.usage | usd }}</div><div class="sub">모델 단가 기준</div></div>
+  <div class="card stat"><div class="label">미사용 크레딧</div><div class="value">{{ totals.outstanding | usd }}</div><div class="sub">전체 사용자 잔액 합</div></div>
+  <div class="card stat"><div class="label">사용자</div><div class="value">{{ user_total | number }}</div><div class="sub">활성 {{ active_users }}</div></div>
+</div>
+
+<div class="grid cols-2" style="margin-top:16px;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)">
+  <div class="card"><div class="card-head"><h2>최근 30일 전체 사용료</h2><span class="small faint">UTC</span></div>
+    <div class="card-body">{{ bar_chart(chart) }}</div></div>
+  <div class="card"><div class="card-head"><h2>게이트웨이</h2>
+    {% if health %}<span class="badge good"><span class="dot"></span>정상</span>{% else %}<span class="badge bad"><span class="dot"></span>응답 없음</span>{% endif %}</div>
+    <div class="card-body">
+      <dl class="kv">
+        <dt>초기화</dt><dd>{{ '예' if status.get('initialized') else '아니오' }}</dd>
+        <dt>프로바이더 연결</dt><dd>{{ status.get('active_provider_connections', 0) }}</dd>
+        <dt>모델(별칭)</dt><dd>{{ status.get('active_aliases', 0) }}</dd>
+        <dt>아이덴티티</dt><dd>{{ status.get('active_identities', 0) }}</dd>
+        <dt>활성 키</dt><dd>{{ status.get('active_keys', 0) }}</dd>
+        <dt>권한(grant)</dt><dd>{{ status.get('grants', 0) }}</dd>
+      </dl>
+      {% if not health %}<p class="small muted" style="margin:12px 0 0">게이트웨이는 모델이 등록되고 사용자에게 권한이 부여되면 자동으로 시작합니다. 로그를 확인하세요: <code>docker compose logs experiential</code></p>{% endif %}
+    </div></div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <div class="card-head"><h2>최근 결제</h2><a class="small" href="/admin/payments">전체 →</a></div>
+  {% if payments %}<div class="table-wrap"><table class="table">
+    <thead><tr><th>일시</th><th>사용자</th><th>상태</th><th class="right">금액</th></tr></thead>
+    <tbody>{% for p in payments %}<tr><td class="muted nowrap">{{ p.created_at | time }}</td><td>{{ p.email }}</td><td>{{ payment_status(p.status) }}</td><td class="right num">{{ '%.2f'|format(p.amount_minor/100) }} {{ p.currency|upper }}</td></tr>{% endfor %}</tbody>
+  </table></div>{% else %}<div class="empty">결제 내역이 없습니다.</div>{% endif %}
+</div>
+{% endblock %}

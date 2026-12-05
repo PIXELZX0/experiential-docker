@@ -1,0 +1,8 @@
+{% extends "_public.html" %}
+{% block content %}
+<div class="auth"><div class="card"><div class="card-body">
+  <h1>문제가 발생했습니다</h1>
+  <p class="muted" style="margin-top:8px">{{ detail }}</p>
+  <a class="btn" href="{{ '/dashboard' if user else '/' }}">돌아가기</a>
+</div></div></div>
+{% endblock %}

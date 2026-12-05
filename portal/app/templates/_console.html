@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "_macros.html" import flashes, icon %}
+{% block body %}
+{% macro nav_item(href, label, ico) -%}
+<a href="{{ href }}" class="{{ 'active' if path == href or (href != '/admin' and path.startswith(href + '/')) }}">{{ icon(ico) }}{{ label }}</a>
+{%- endmacro %}
+<div class="mobile-bar">
+  <a class="brand" href="/dashboard" style="padding:0"><span class="brand-mark">&gt;_</span>{{ site_name }}</a>
+  <button class="btn sm" data-toggle-sidebar>메뉴</button>
+</div>
+<div class="console">
+  <aside class="sidebar">
+    <a class="brand" href="/dashboard"><span class="brand-mark">&gt;_</span>{{ site_name }}</a>
+    <nav class="nav">
+      {{ nav_item('/dashboard', '대시보드', 'home') }}
+      {{ nav_item('/playground', '플레이그라운드', 'chat') }}
+      {{ nav_item('/keys', 'API 키', 'key') }}
+      {{ nav_item('/models', '모델', 'cube') }}
+      {{ nav_item('/usage', '사용량', 'chart') }}
+      {{ nav_item('/billing', '결제 · 크레딧', 'card') }}
+      {{ nav_item('/docs', '빠른 시작', 'book') }}
+      {% if user.role == 'admin' %}
+      <div class="nav-label">관리자</div>
+      {{ nav_item('/admin', '개요', 'gauge') }}
+      {{ nav_item('/admin/users', '사용자', 'users') }}
+      {{ nav_item('/admin/models', '모델 · 프로바이더', 'cube') }}
+      {{ nav_item('/admin/payments', '결제 내역', 'receipt') }}
+      {{ nav_item('/admin/settings', '플랫폼 설정', 'gear') }}
+      {% endif %}
+    </nav>
+    <div class="sidebar-foot">
+      <div class="balance-pill"><span class="small muted">잔액</span><strong id="sidebar-balance">{{ sidebar_balance | default('') }}</strong></div>
+      <a class="who" href="/account" title="{{ user.email }}">{{ user.name }} · {{ user.email }}</a>
+      <form method="post" action="/logout" style="margin-top:10px">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="btn sm block">로그아웃</button>
+      </form>
+    </div>
+  </aside>
+  <main class="main">
+    {% if settings.announcement %}<div class="alert info">{{ settings.announcement }}</div>{% endif %}
+    {% if user.status != 'active' %}<div class="alert error">계정이 정지되어 API 요청이 거부됩니다. 관리자에게 문의하세요.</div>{% endif %}
+    {{ flashes(messages) }}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+<script>
+fetch("/api/me/balance").then(r => r.ok ? r.json() : null).then(d => {
+  if (d) document.getElementById("sidebar-balance").textContent = d.balance;
+});
+</script>
+{% endblock %}

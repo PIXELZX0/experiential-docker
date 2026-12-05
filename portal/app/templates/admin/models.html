@@ -1,0 +1,97 @@
+{% extends "_console.html" %}
+{% block title %}모델 · 프로바이더 · {{ site_name }}{% endblock %}
+{% macro usd_m(nano) %}{{ '' if nano is none else ('%g' | format(nano / 1000000000)) }}{% endmacro %}
+{% macro model_form(m=None) %}
+<form method="post" action="/admin/models">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="mode" value="{{ 'update' if m else 'create' }}">
+  <div class="row top">
+    <div class="field"><label>공개 모델 이름</label><input type="text" name="alias" value="{{ m.alias_name if m else '' }}" {{ 'readonly' if m }} placeholder="예: gpt-5-mini" required><div class="hint">사용자가 <code>model</code>에 쓰는 이름</div></div>
+    <div class="field"><label>프로바이더 연결</label>
+      <select name="connection" required>{% for p in providers %}<option value="{{ p.name }}" {{ 'selected' if m and m.connection == p.name }}>{{ p.name }} ({{ p.provider }})</option>{% endfor %}</select></div>
+    <div class="field"><label>업스트림 모델 ID</label><input type="text" name="model" value="{{ m.exact_model_id if m else '' }}" placeholder="예: gpt-5-mini" required></div>
+  </div>
+  <div class="row top">
+    <div class="field"><label>입력 가격 ($/1M)</label><input type="number" step="any" min="0" name="input_price" value="{{ usd_m(m.input_price) if m }}" required></div>
+    <div class="field"><label>캐시 입력 ($/1M)</label><input type="number" step="any" min="0" name="cached_input_price" value="{{ usd_m(m.cached_input_price) if m }}" placeholder="선택"></div>
+    <div class="field"><label>출력 가격 ($/1M)</label><input type="number" step="any" min="0" name="output_price" value="{{ usd_m(m.output_price) if m }}" required></div>
+    <div class="field"><label>최대 출력 토큰</label><input type="number" min="1" name="max_output_tokens" value="{{ m.max_output_tokens if m and m.max_output_tokens else 8192 }}" required></div>
+  </div>
+  <div class="field"><label>설명</label><input type="text" name="description" maxlength="200" value="{{ meta[m.alias_id].description if m and meta.get(m.alias_id) else '' }}" placeholder="요금표에 표시할 한 줄 설명"></div>
+  <div class="row" style="align-items:center;margin-bottom:14px">
+    <label class="check"><input type="checkbox" name="public" {{ 'checked' if (not m) or (meta.get(m.alias_id) and meta[m.alias_id].public) }}> 공개 (모든 사용자에게 판매)</label>
+    <label class="check"><input type="checkbox" name="tools" {{ 'checked' if m and m.capabilities.tools }}> 도구 호출 지원</label>
+    <label class="check"><input type="checkbox" name="vision" {{ 'checked' if m and m.capabilities.vision }}> 이미지 입력 지원</label>
+  </div>
+  <button class="btn primary">{{ '변경 저장' if m else '모델 등록' }}</button>
+  <span class="hint" style="margin-left:8px">저장에 몇 초 걸릴 수 있습니다. 가격은 사용자에게 청구되는 판매가입니다.</span>
+</form>
+{% endmacro %}
+{% block content %}
+<div class="page-head"><div><h1>모델 · 프로바이더</h1><p>판매할 모델과 판매 단가를 관리합니다. 단가는 게이트웨이가 요청마다 비용을 계산하는 기준입니다.</p></div></div>
+
+<div class="card">
+  <div class="card-head"><h2>모델</h2><span class="small faint">{{ models | length }}개</span></div>
+  {% if models %}<div class="table-wrap"><table class="table">
+    <thead><tr><th>이름</th><th>업스트림</th><th class="right">입력/1M</th><th class="right">출력/1M</th><th class="right">최대 출력</th><th>상태</th><th></th></tr></thead>
+    <tbody>{% for m in models %}{% set info = meta.get(m.alias_id) %}
+      <tr>
+        <td><span class="model-name">{{ m.alias_name }}</span>{% if info and info.description %}<div class="small muted">{{ info.description }}</div>{% endif %}</td>
+        <td class="mono small muted">{{ m.connection or '—' }}:{{ m.exact_model_id or '—' }}</td>
+        <td class="right price">{{ m.input_price | per_million }}</td>
+        <td class="right price">{{ m.output_price | per_million }}</td>
+        <td class="right num">{{ m.max_output_tokens | number }}</td>
+        <td>
+          {% if not m.active %}<span class="badge">비활성</span>
+          {% elif info and info.public %}<span class="badge good"><span class="dot"></span>판매 중</span>
+          {% else %}<span class="badge warn">비공개</span>{% endif %}
+          {% if m.active and not m.priced %}<span class="badge bad" title="가격이 없으면 요청이 거부됩니다">가격 없음</span>{% endif %}
+          {% if m.active and not m.max_output_tokens %}<span class="badge bad" title="max_tokens 없는 요청이 거부됩니다">출력 상한 없음</span>{% endif %}
+        </td>
+        <td class="right nowrap">{% if m.active %}
+          <form method="post" action="/admin/models/{{ m.alias_id }}/meta" class="inline-form">
+            <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="description" value="{{ info.description if info else '' }}">
+            {% if not (info and info.public) %}<input type="hidden" name="public" value="on">{% endif %}
+            <button class="btn sm">{{ '비공개로' if info and info.public else '공개하기' }}</button>
+          </form>
+          <form method="post" action="/admin/models/{{ m.alias_id }}/meta" class="inline-form" data-confirm="'{{ m.alias_name }}' 모델을 비활성화할까요? 이 모델로 오는 요청이 모두 거부됩니다.">
+            <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="disable"><button class="btn sm danger">비활성화</button>
+          </form>{% endif %}
+        </td>
+      </tr>
+      {% if m.active and providers %}<tr><td colspan="7" style="background:var(--surface-2)"><details class="inline"><summary>'{{ m.alias_name }}' 편집</summary><div style="padding-top:14px">{{ model_form(m) }}</div></details></td></tr>{% endif %}
+    {% endfor %}</tbody>
+  </table></div>{% else %}<div class="empty">등록된 모델이 없습니다.</div>{% endif %}
+</div>
+
+<div class="card" style="margin-top:16px">
+  <div class="card-head"><h2>새 모델 등록</h2></div>
+  <div class="card-body">
+    {% if providers %}{{ model_form() }}{% else %}<p class="muted" style="margin:0">먼저 아래에서 프로바이더를 연결하세요.</p>{% endif %}
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <div class="card-head"><h2>프로바이더 연결</h2></div>
+  {% if providers %}<table class="table">
+    <thead><tr><th>이름</th><th>종류</th><th>키 환경변수</th><th>Base URL</th></tr></thead>
+    <tbody>{% for p in providers %}<tr><td><strong>{{ p.name }}</strong></td><td>{{ p.provider }}</td><td class="mono">{{ p.credential_env or '—' }}</td><td class="mono small muted">{{ p.base_url or '기본' }}</td></tr>{% endfor %}</tbody>
+  </table>{% endif %}
+  <div class="card-body" {% if providers %}style="border-top:1px solid var(--line)"{% endif %}>
+    <form method="post" action="/admin/providers">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="row top">
+        <div class="field"><label>연결 이름</label><input type="text" name="name" placeholder="openai" required></div>
+        <div class="field"><label>종류</label>
+          <select name="provider">
+            {% for p in ['openai','anthropic','gemini','openrouter','openai-compatible'] %}<option>{{ p }}</option>{% endfor %}
+          </select></div>
+        <div class="field"><label>키 환경변수 이름</label><input type="text" name="credential_env" placeholder="OPENAI_API_KEY" required></div>
+        <div class="field"><label>Base URL</label><input type="text" name="base_url" placeholder="openai-compatible 일 때만"></div>
+      </div>
+      <button class="btn">프로바이더 추가</button>
+      <div class="hint">Azure·Bedrock·Vertex는 CLI(<code>exp config gateway provider add</code>)로 추가하세요. API 키 값은 저장하지 않습니다. 게이트웨이 컨테이너의 <code>.env</code>에 같은 이름으로 넣고 <code>docker compose up -d</code> 하세요.</div>
+    </form>
+  </div>
+</div>
+{% endblock %}

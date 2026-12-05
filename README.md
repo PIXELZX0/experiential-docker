@@ -68,6 +68,69 @@ curl http://localhost:8000/v1/chat/completions \
 
 `exp run` 옵션은 뒤에 붙이거나(`... ghcr.io/pixelzx0/experiential --ghost`) `EXP_RUN_ARGS` 환경변수로 넘깁니다.
 
+## 웹 포털 (유료 API 플랫폼)
+
+[`portal/`](portal)은 게이트웨이 앞에 붙는 웹 UI입니다. 고객은 가입 → 크레딧 충전 → API 키 발급 → 호출,
+관리자는 모델·단가·사용자·결제를 웹에서 관리합니다. compose로 게이트웨이와 함께 뜹니다.
+
+```bash
+cp .env.example .env          # 프로바이더 키, (선택) Stripe / Dodo Payments 키
+docker compose up -d --build
+open http://localhost:3000    # 첫 번째로 가입한 계정이 관리자
+```
+
+1. **관리자 → 모델 · 프로바이더**에서 프로바이더를 연결합니다(키 *값*은 `.env`에, 폼에는 환경변수 *이름*만).
+2. 같은 화면에서 모델을 등록합니다: 공개 이름, 업스트림 모델 ID, **판매 단가($/1M 토큰)**, **최대 출력 토큰**.
+   첫 모델이 등록되면 대기 중이던 게이트웨이 컨테이너가 자동으로 시작합니다.
+3. 고객은 `http://<호스트>:3000`에서 가입하고, 발급받은 키로 `http://<호스트>:8000/v1`을 호출합니다.
+
+| 고객 콘솔 | 관리자 |
+| --- | --- |
+| 대시보드(잔액·이번 달 사용료·일별 차트), API 키 발급/폐기, 모델·요금표, 스트리밍 플레이그라운드, 사용량, 크레딧 충전·거래 내역, 계정 | 매출·사용량 개요와 게이트웨이 상태, 사용자(크레딧 지급/차감, 정지, 관리자 지정), 프로바이더 연결·모델 등록/단가 수정/공개/비활성화, 결제 내역, 플랫폼 설정(서비스 이름, 공지, 가입 허용, 가입 보너스, 충전 한도) |
+
+### 과금 방식
+
+- 크레딧은 **선불, USD 단위**입니다. 잔액 = 충전 + 보너스 + 관리자 조정 − 사용료.
+- 모델 단가는 게이트웨이 alias 가격(`--input-price`/`--output-price`)으로 들어가고, 게이트웨이가 요청마다 비용을 계산합니다.
+  관리자가 입력하는 단가가 곧 **고객 판매가**입니다(원가와의 차이가 마진).
+- 포털은 `PORTAL_SYNC_SECONDS`(기본 15초)마다 아이덴티티별 누적 비용 증가분을 잔액에서 차감하고(하루 단위 한 줄로 합산),
+  각 아이덴티티의 **이번 달·다음 달 하드 예산**을 `이번 달 정산액 + 잔액`으로 맞춥니다.
+  그래서 잔액을 넘는 요청은 게이트웨이가 직접 `429 insufficient_quota`로 거부합니다. 정지된 사용자는 예산 0입니다.
+- 게이트웨이는 요청 전에 `max_tokens`(없으면 모델 최대 출력) 기준으로 비용을 예약합니다. 그래서 모델에는 최대 출력 토큰이 꼭 필요합니다.
+- 가격이 없는 모델은 공개되지 않고 권한도 부여되지 않습니다(예산이 엄격 모드라 단가 미상 요청 한 번이 그 달 예산을 막기 때문).
+- 포털 사용자의 grant는 포털이 관리합니다. 공개 모델은 모든 사용자에게 부여되고, 비공개로 바꾸면 회수됩니다.
+
+### 결제 (Stripe, Dodo Payments)
+
+결제 수단은 Stripe와 Dodo Payments 중 하나만 켜도 되고 둘 다 켜도 됩니다. 둘 다 켜면 충전 화면에서 고객이 고릅니다.
+결제 완료 후 돌아올 때 결제를 조회해 바로 충전하고, 웹훅을 설정하면 탭을 닫아도 충전됩니다(같은 결제는 한 번만 반영).
+둘 다 없이 운영할 때는 관리자가 **사용자** 화면에서 크레딧을 직접 지급합니다(계좌이체 등).
+
+**Stripe:** `STRIPE_SECRET_KEY`를 설정하면 켜집니다.
+
+- 웹훅 URL: `<PORTAL_PUBLIC_URL>/webhooks/stripe`, 이벤트: `checkout.session.completed`,
+  `checkout.session.async_payment_succeeded`, `checkout.session.expired`, `checkout.session.async_payment_failed`
+- 서명 비밀: `STRIPE_WEBHOOK_SECRET`
+
+**Dodo Payments:** `DODO_PAYMENTS_API_KEY`와 `DODO_PAYMENTS_PRODUCT_ID`를 설정하면 켜집니다.
+
+1. Dodo 대시보드에서 상품을 하나 만듭니다: 가격 유형 **One Time**, 통화 **USD**, **Pay What You Want** 켜기.
+   최소 가격은 포털의 최소 충전 금액 이하로 둡니다. 상품 ID(`pdt_...`)를 `DODO_PAYMENTS_PRODUCT_ID`에 넣습니다.
+2. 테스트 키로 시험할 때는 `DODO_PAYMENTS_ENVIRONMENT=test_mode`(기본값 `live_mode`).
+3. 웹훅 URL: `<PORTAL_PUBLIC_URL>/webhooks/dodo`, 이벤트: `payment.succeeded`, `payment.failed`.
+   서명 비밀(`whsec_...`)은 `DODO_PAYMENTS_WEBHOOK_KEY`.
+
+포털은 고객이 고른 금액을 결제 세션의 금액으로 넘깁니다. 웹훅 본문은 결제 ID만 쓰고, 상태·금액은 Dodo API로 다시 조회해 반영합니다.
+결제 페이지에서 고객이 금액을 낮춰 결제하면 실제 결제 금액(세금 포함 총액)까지만 충전합니다.
+
+### 운영 메모
+
+- 실제 서비스는 리버스 프록시(HTTPS) 뒤에 두고 `PORTAL_PUBLIC_URL`, `PORTAL_API_BASE_URL`, `PORTAL_COOKIE_SECURE=1`을 설정하세요.
+  포털(3000)과 API(8000)를 각각 `console.` / `api.` 도메인으로 연결하는 구성을 권장합니다.
+- 포털 데이터(사용자, 원장, 결제)는 같은 볼륨의 `/data/portal/portal.db`에 있습니다. 볼륨을 백업하세요.
+- 포털 이미지는 게이트웨이 이미지(`EXP_IMAGE_TAG`)를 베이스로 빌드됩니다. 버전을 올릴 때는 `docker compose build --pull portal && docker compose up -d`.
+- 포털 없이 CLI만으로 운영하려면 아래 docker compose 절을 따르고 `portal` 서비스를 빼고 실행합니다(`docker compose up -d experiential`).
+
 ## docker compose
 
 레포에 [`compose.yaml`](compose.yaml)과 [`.env.example`](.env.example)이 들어 있습니다.
