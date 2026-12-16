@@ -5,6 +5,7 @@ name: docker-publish
 # - workflow_dispatch                   -> builds the given version by hand
 # - workflow_call (from sync-upstream)  -> builds a newly detected upstream release and
 #                                          creates the matching release in this repo
+# Each published gateway version is followed by a portal image on top of it (portal-publish.yml).
 
 on:
   release:
@@ -42,6 +43,9 @@ env:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      latest: ${{ steps.v.outputs.latest }}
     concurrency:
       group: docker-publish-${{ inputs.version || github.event.release.tag_name }}
       cancel-in-progress: false
@@ -183,3 +187,13 @@ jobs:
           # A release created with GITHUB_TOKEN does not re-trigger this workflow.
           gh release create "$tag" --target "$GITHUB_SHA" --title "experiential ${tag}" \
             --notes-file notes.md --latest="$LATEST"
+
+  portal:
+    needs: publish
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/portal-publish.yml
+    with:
+      gateway_version: ${{ needs.publish.outputs.version }}
+      latest: ${{ needs.publish.outputs.latest == 'true' }}

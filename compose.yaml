@@ -1,6 +1,6 @@
 # Experiential gateway + web portal with docker compose.
 # 1) cp .env.example .env  and fill in provider API keys (and portal settings)
-# 2) docker compose up -d --build
+# 2) docker compose up -d   (pulls the published images; --build builds ./portal locally)
 # 3) open http://localhost:3000, sign up (the first account becomes admin),
 #    then connect a provider and register a model under Admin → 모델 · 프로바이더.
 #    (CLI-only setup without the portal: see README "docker compose")
@@ -19,6 +19,7 @@ services:
     stop_grace_period: 15s
 
   portal:
+    image: ghcr.io/pixelzx0/experiential-portal:${EXP_IMAGE_TAG:-latest}
     build:
       context: ./portal
       args:

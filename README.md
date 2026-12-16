@@ -4,19 +4,22 @@
 (OpenAI 호환 모델 게이트웨이)을 Docker 이미지로 빌드해 GHCR에 배포하는 레포입니다.
 
 ```bash
-docker pull ghcr.io/pixelzx0/experiential:latest
+docker pull ghcr.io/pixelzx0/experiential:latest          # 게이트웨이
+docker pull ghcr.io/pixelzx0/experiential-portal:latest   # 웹 포털 (선택)
 ```
 
 - 플랫폼: `linux/amd64`, `linux/arm64`
 - 태그: `X.Y.Z`(정확한 버전), `X.Y`, `latest`
 - 이미지 안의 패키지는 PyPI의 `experiential==X.Y.Z` 그대로입니다.
+- 포털 이미지는 같은 버전의 게이트웨이 이미지 위에 빌드되므로 태그를 맞춰 씁니다. 포털 코드만 바뀐 빌드는 `X.Y.Z-<커밋>` 태그로도 남습니다.
 
 ## 자동 빌드
 
 | 워크플로 | 트리거 | 하는 일 |
 | --- | --- | --- |
 | `sync-upstream.yml` | 30분마다 / 수동 | upstream에 새 `vX.Y.Z` 릴리스가 생기고 PyPI에 올라오면 이미지를 빌드·푸시하고 이 레포에 같은 태그로 릴리스를 만듭니다. |
-| `docker-publish.yml` | 이 레포에서 릴리스 게시 / 수동(`version` 입력) | 해당 버전 이미지를 빌드하고 스모크 테스트 후 푸시합니다. |
+| `docker-publish.yml` | 이 레포에서 릴리스 게시 / 수동(`version` 입력) | 해당 버전 이미지를 빌드하고 스모크 테스트 후 푸시합니다. 이어서 같은 버전으로 포털 이미지를 만듭니다. |
+| `portal-publish.yml` | `portal/` 변경 PR / `main` 푸시 / 수동 | 포털 이미지를 빌드하고 게이트웨이·가짜 프로바이더와 함께 스모크 테스트합니다(`portal/tests/run-smoke.sh`). PR에서는 테스트만, `main`에서는 최신 게이트웨이 버전으로 푸시합니다. |
 
 `exp-code-v*` 릴리스(코딩 에이전트 npm 패키지)는 대상이 아닙니다.
 특정 버전을 다시 빌드하려면 Actions → `sync-upstream` → Run workflow에 `tag`(예: `v0.7.269`)를 넣으세요.
@@ -75,7 +78,7 @@ curl http://localhost:8000/v1/chat/completions \
 
 ```bash
 cp .env.example .env          # 프로바이더 키, (선택) Stripe / Dodo Payments 키
-docker compose up -d --build
+docker compose up -d          # GHCR의 게이트웨이·포털 이미지를 받아 실행
 open http://localhost:3000    # 첫 번째로 가입한 계정이 관리자
 ```
 
@@ -128,7 +131,8 @@ open http://localhost:3000    # 첫 번째로 가입한 계정이 관리자
 - 실제 서비스는 리버스 프록시(HTTPS) 뒤에 두고 `PORTAL_PUBLIC_URL`, `PORTAL_API_BASE_URL`, `PORTAL_COOKIE_SECURE=1`을 설정하세요.
   포털(3000)과 API(8000)를 각각 `console.` / `api.` 도메인으로 연결하는 구성을 권장합니다.
 - 포털 데이터(사용자, 원장, 결제)는 같은 볼륨의 `/data/portal/portal.db`에 있습니다. 볼륨을 백업하세요.
-- 포털 이미지는 게이트웨이 이미지(`EXP_IMAGE_TAG`)를 베이스로 빌드됩니다. 버전을 올릴 때는 `docker compose build --pull portal && docker compose up -d`.
+- 게이트웨이와 포털 이미지는 같은 `EXP_IMAGE_TAG`를 씁니다. 버전을 올릴 때는 `docker compose pull && docker compose up -d`.
+  포털 코드를 직접 고쳐 쓸 때는 `docker compose up -d --build`로 로컬 빌드합니다.
 - 포털 없이 CLI만으로 운영하려면 아래 docker compose 절을 따르고 `portal` 서비스를 빼고 실행합니다(`docker compose up -d experiential`).
 
 ## docker compose
@@ -207,6 +211,9 @@ alias·grant·key 변경은 실행 중인 게이트웨이에 바로 반영됩니
 
 ```bash
 docker build --build-arg EXPERIENTIAL_VERSION=0.7.269 -t experiential:local .
+# 포털 (게이트웨이 이미지 위에)과 스모크 테스트
+docker build --build-arg BASE_IMAGE=experiential:local -t experiential-portal:local portal
+portal/tests/run-smoke.sh experiential-portal:local experiential:local
 ```
 
 이 레포의 파일은 패키징 스크립트일 뿐이며, Experiential 자체의 라이선스는 upstream의 Apache-2.0을 따릅니다.
